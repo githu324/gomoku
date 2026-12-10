@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>五子棋 · Gomoku</title>
+<style>
+  :root{
+    --blue:#2563eb; --blue-dark:#1e40af; --bg:#f5f7fb; --card:#ffffff;
+    --text:#1e293b; --muted:#64748b; --line:#e2e8f0; --soft:#eef2ff;
+    --board:#e8c88a; --board-line:#8a6a3a; --radius:16px; --shadow:0 8px 24px rgba(37,99,235,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
+  .wrap{max-width:880px;margin:0 auto;padding:0 20px}
+
+  header.nav{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;height:60px}
+  .brand{font-weight:700;font-size:18px;color:var(--blue-dark)}
+  .brand span{color:var(--muted);font-weight:500;font-size:13px;margin-left:8px}
+
+  .hero{padding:36px 0 12px;text-align:center}
+  .hero h1{font-size:28px;margin-bottom:8px}
+  .hero p{color:var(--muted);font-size:15px}
+
+  .game{display:grid;grid-template-columns:1fr 240px;gap:24px;margin:24px 0 48px;align-items:start}
+  .board-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+  canvas{display:block;width:100%;height:auto;border-radius:10px;touch-action:manipulation;cursor:pointer}
+
+  .side{display:flex;flex-direction:column;gap:16px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .status{display:flex;align-items:center;gap:12px}
+  .stone{width:26px;height:26px;border-radius:50%;flex:none;box-shadow:inset -3px -3px 6px rgba(0,0,0,.25)}
+  .stone.black{background:#1a1a1a}
+  .stone.white{background:#f5f5f5;border:1px solid var(--line)}
+  .status-text{font-size:16px;font-weight:600}
+  .status-sub{color:var(--muted);font-size:13px;margin-top:4px}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;cursor:pointer;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:600;width:100%}
+  .btn-primary{background:var(--blue);color:#fff}
+  .btn-primary:hover{background:var(--blue-dark)}
+  .btn-ghost{background:#fff;color:var(--blue);border:1px solid var(--line)}
+  .btn-ghost:hover{background:var(--soft)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .rules{color:var(--muted);font-size:13px}
+  .rules h3{color:var(--text);font-size:15px;margin-bottom:8px}
+  .rules ul{padding-left:18px}
+  .rules li{margin:5px 0}
+
+  .win-banner{background:var(--soft);border:1px solid var(--blue);border-radius:12px;padding:14px 16px;text-align:center;font-weight:600;color:var(--blue-dark);display:none}
+  .win-banner.show{display:block}
+
+  footer{border-top:1px solid var(--line);padding:24px 0;color:var(--muted);font-size:13px;text-align:center}
+
+  @media(max-width:720px){
+    .game{grid-template-columns:1fr}
+    .side{flex-direction:row;flex-wrap:wrap}
+    .side .panel{flex:1;min-width:160px}
+  }
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">五子棋<span>Gomoku · 双人对弈</span></a>
+  </div>
+</header>
+
+<main class="wrap" id="top">
+  <section class="hero">
+    <h1>五子棋</h1>
+    <p>黑白轮流落子，任意方向先连成五子者获胜。</p>
+  </section>
+
+  <div class="game">
+    <div class="board-card">
+      <canvas id="board" aria-label="五子棋棋盘"></canvas>
+    </div>
+    <aside class="side">
+      <div class="panel">
+        <div class="status">
+          <span class="stone black" id="turn-stone"></span>
+          <span class="status-text" id="status-text">轮到黑棋</span>
+        </div>
+        <div class="status-sub" id="status-sub">黑棋先行，点击棋盘交叉点落子</div>
+        <div class="win-banner" id="win-banner"></div>
+      </div>
+      <div class="panel">
+        <button class="btn btn-primary" id="restart-btn" type="button">重新开始</button>
+        <div style="height:12px"></div>
+        <button class="btn btn-ghost" id="undo-btn" type="button">悔棋一步</button>
+      </div>
+      <div class="panel rules">
+        <h3>规则</h3>
+        <ul>
+          <li>黑棋先手，双方交替落子。</li>
+          <li>横、竖、斜任意方向连成五子即胜。</li>
+          <li>下满棋盘仍未分胜负则为平局。</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">五子棋实训项目 · 原生 HTML / CSS / JavaScript 单文件，无外部依赖</div>
+</footer>
+
+<script>
+// ===== 常量与状态 =====
+const SIZE = 15;
+const EMPTY = 0, BLACK = 1, WHITE = 2;
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+
+let board, current, history, gameOver, lastMove;
+
+function init(){
+  board = Array.from({length:SIZE}, () => Array(SIZE).fill(EMPTY));
+  current = BLACK;
+  history = [];
+  gameOver = false;
+  lastMove = null;
+  document.getElementById('win-banner').classList.remove('show');
+  document.getElementById('undo-btn').disabled = false;
+  updateStatus();
+  draw();
+}
+
+// ===== 画布尺寸（适配高分屏与响应式） =====
+function setupCanvas(){
+  const cssSize = canvas.clientWidth || 560;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = cssSize * dpr;
+  canvas.height = cssSize * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  canvas.style.height = cssSize + 'px';
+}
+
+function metrics(){
+  const w = canvas.clientWidth || 560;
+  const pad = w * 0.06;
+  const cell = (w - pad * 2) / (SIZE - 1);
+  return { w, pad, cell };
+}
+
+// ===== 绘制 =====
+function draw(){
+  const { w, pad, cell } = metrics();
+  ctx.clearRect(0, 0, w, w);
+
+  // 棋盘底色
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--board').trim() || '#e8c88a';
+  ctx.fillRect(0, 0, w, w);
+
+  // 网格线
+  ctx.strokeStyle = '#8a6a3a';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < SIZE; i++){
+    const p = pad + i * cell;
+    ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(w - pad, p); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, w - pad); ctx.stroke();
+  }
+
+  // 星位
+  const stars = [3, 7, 11];
+  ctx.fillStyle = '#8a6a3a';
+  stars.forEach(r => stars.forEach(c => {
+    ctx.beginPath();
+    ctx.arc(pad + c * cell, pad + r * cell, cell * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }));
+
+  // 棋子
+  for (let r = 0; r < SIZE; r++){
+    for (let c = 0; c < SIZE; c++){
+      if (board[r][c] !== EMPTY) drawStone(r, c, board[r][c]);
+    }
+  }
+
+  // 最后一手标记
+  if (lastMove){
+    const { r, c } = lastMove;
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(pad + c * cell, pad + r * cell, cell * 0.18, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function drawStone(r, c, player){
+  const { pad, cell } = metrics();
+  const x = pad + c * cell, y = pad + r * cell, rad = cell * 0.42;
+  const grad = ctx.createRadialGradient(x - rad * 0.3, y - rad * 0.3, rad * 0.1, x, y, rad);
+  if (player === BLACK){
+    grad.addColorStop(0, '#444'); grad.addColorStop(1, '#111');
+  } else {
+    grad.addColorStop(0, '#fff'); grad.addColorStop(1, '#d9d9d9');
+  }
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, rad, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.2)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+// ===== 胜负判断 =====
+function checkWin(r, c, player){
+  const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+  for (const [dr, dc] of dirs){
+    let count = 1;
+    for (let s = 1; s < 5; s++){
+      const nr = r + dr*s, nc = c + dc*s;
+      if (nr<0||nr>=SIZE||nc<0||nc>=SIZE||board[nr][nc]!==player) break;
+      count++;
+    }
+    for (let s = 1; s < 5; s++){
+      const nr = r - dr*s, nc = c - dc*s;
+      if (nr<0||nr>=SIZE||nc<0||nc>=SIZE||board[nr][nc]!==player) break;
+      count++;
+    }
+    if (count >= 5) return true;
+  }
+  return false;
+}
+
+function isBoardFull(){
+  return board.every(row => row.every(v => v !== EMPTY));
+}
+
+// ===== 交互 =====
+function place(r, c){
+  if (gameOver || board[r][c] !== EMPTY) return;
+  board[r][c] = current;
+  history.push({ r, c, player: current });
+  lastMove = { r, c };
+
+  if (checkWin(r, c, current)){
+    gameOver = true;
+    showWin(current === BLACK ? '黑棋' : '白棋', '获胜！');
+  } else if (isBoardFull()){
+    gameOver = true;
+    showWin('', '平局，棋盘已满。');
+  } else {
+    current = current === BLACK ? WHITE : BLACK;
+  }
+  updateStatus();
+  draw();
+}
+
+function undo(){
+  if (gameOver && history.length === 0) return;
+  const last = history.pop();
+  if (!last) return;
+  board[last.r][last.c] = EMPTY;
+  current = last.player;
+  gameOver = false;
+  lastMove = history.length ? history[history.length-1] : null;
+  document.getElementById('win-banner').classList.remove('show');
+  document.getElementById('undo-btn').disabled = history.length === 0;
+  updateStatus();
+  draw();
+}
+
+function updateStatus(){
+  const stone = document.getElementById('turn-stone');
+  const text = document.getElementById('status-text');
+  const sub = document.getElementById('status-sub');
+  stone.className = 'stone ' + (current === BLACK ? 'black' : 'white');
+  if (!gameOver){
+    text.textContent = current === BLACK ? '轮到黑棋' : '轮到白棋';
+    sub.textContent = history.length === 0 ? '黑棋先行，点击棋盘交叉点落子' : '已落子 ' + history.length + ' 手';
+  }
+}
+
+function showWin(winner, msg){
+  const banner = document.getElementById('win-banner');
+  banner.textContent = winner ? winner + ' ' + msg : msg;
+  banner.classList.add('show');
+  document.getElementById('status-text').textContent = winner ? winner + '获胜' : '平局';
+  document.getElementById('status-sub').textContent = '点击「重新开始」再来一局';
+}
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const { pad, cell } = metrics();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const c = Math.round((x - pad) / cell);
+  const r = Math.round((y - pad) / cell);
+  if (r<0||r>=SIZE||c<0||c>=SIZE) return;
+  // 点击需足够靠近交叉点
+  const dx = Math.abs(x - (pad + c*cell)), dy = Math.abs(y - (pad + r*cell));
+  if (dx > cell*0.45 || dy > cell*0.45) return;
+  place(r, c);
+});
+
+document.getElementById('restart-btn').addEventListener('click', init);
+document.getElementById('undo-btn').addEventListener('click', undo);
+window.addEventListener('resize', () => { setupCanvas(); draw(); });
+
+// ===== 启动 =====
+setupCanvas();
+init();
+</script>
+</body>
+</html>
