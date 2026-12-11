@@ -19,3 +19,7 @@
 - Framework Preset: Other
 - Root Directory: `./`
 - 无构建命令，输出根目录即仓库根目录，入口文件 `index.html`
+
+## 线上访问
+
+- 自定义域名：`https://wanghaojie05.rangzijigenghao.online`
